@@ -11,6 +11,8 @@ import { Cathedral } from './rendering.js';
 import { Sound } from './audio.js';
 import { initial, restore, tick, walk, separate, touchAngel, updateWaiting, returnToEntrance } from './world.js';
 import { witnesses } from './content.js';
+import { connect, watching, shared, syncWorld, personalSave } from './connection.js';
+await connect();
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), menu = $('menu');
 let w = initial(), storage = true;
@@ -101,7 +103,7 @@ canvas.addEventListener('webglcontextrestored', () => { graphicsLost = false; pa
     $(id).classList.add('hidden'); });
 for (const id of ['graphicsReload', 'entryGraphicsReload'])
     $(id).onclick = () => { save(); puzzles.save(); location.reload(); };
-function interact(point) { if (!active)
+function interact(point) { if (watching || !active)
     return false; const target = renderer.interaction(w, point); if (!target)
     return false; if (target.kind === 'witness') {
     audio.response('examine');
@@ -117,7 +119,7 @@ else {
     if (!answered)
         audio.response('refused');
 } return true; }
-function command(index) { if (!active)
+function command(index) { if (watching || !active)
     return; const id = w.party[index]; if (!id)
     return; const returning = w.left.includes(id), accepted = separate(w, index); feedback.command(witnesses.find(p => p.id === id).name, !accepted ? 'refused' : returning ? 'called' : w.waitSpots[id]?.enthroned ? 'throne' : 'home'); if (!accepted)
     audio.response('refused'); save(); }
@@ -128,7 +130,7 @@ function detectArrival() { if (w.place === lastSpace && w.turns === lastTurns)
     enterRoom(); }
 function cast(role, name, detail) { $('castRole').textContent = role; $('castName').textContent = name; $('castDetail').textContent = detail; castTime = 7; }
 function save() { try {
-    localStorage.setItem('testament-cathedral-v2', JSON.stringify({ ...w, events: [] }));
+    localStorage.setItem('testament-cathedral-v2', personalSave(w));
 }
 catch {
     storage = false;
@@ -217,6 +219,7 @@ function frame(now) {
     feedback.update(dt);
     if ((puzzles.isOpen || encounters.isOpen) && !document.hidden)
         updateWaiting(w, dt);
+    syncWorld(w);
     if (active) {
         let forward = (keys.has('KeyW') || autoWalk ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
         const length = Math.hypot(forward, side) || 1;
@@ -224,8 +227,10 @@ function frame(now) {
         side /= length;
         w.yaw += ((keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0)) * dt * 1.5;
         w.pitch = Math.max(-1.2, Math.min(1.2, w.pitch + ((keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)) * dt));
-        walk(w, (-Math.sin(w.yaw) * forward + Math.cos(w.yaw) * side) * dt * 3.5, (-Math.cos(w.yaw) * forward - Math.sin(w.yaw) * side) * dt * 3.5);
-        tick(w, dt, { moving: !!(forward || side), ...renderer.target(w) });
+        if (!watching)
+            walk(w, (-Math.sin(w.yaw) * forward + Math.cos(w.yaw) * side) * dt * 3.5, (-Math.cos(w.yaw) * forward - Math.sin(w.yaw) * side) * dt * 3.5);
+        if (!watching)
+            tick(w, dt, { moving: !!(forward || side), ...renderer.target(w) });
         detectArrival();
         audio.update(w);
         for (const e of w.events.splice(0)) {
@@ -285,18 +290,39 @@ function frame(now) {
     $('location').textContent = roomRecords[w.place].title;
     renderer.table.material.emissiveIntensity = puzzles.states[w.place].solved ? .05 : .6;
     if (pacer.draw(now, active, document.hidden, graphicsLost))
-        renderer.draw(w, active ? dt : 0, reduced);
+        renderer.draw(w, active ? dt : 0, reduced, shared);
     // Hit testing follows movement and the rendered camera, never the previous frame.
     hoverTime -= dt;
     if (hoverTime <= 0) {
         hoverTime = .1;
-        const target = active ? renderer.interaction(w) : null;
+        const target = active && !watching ? renderer.interaction(w) : null;
         feedback.target(!!target);
         $('puzzleUse').classList.toggle('hidden', !target);
         if (target)
             $('puzzleUse').textContent = target.kind === 'witness' ? witnesses.find(p => p.id === target.id).name : target.kind === 'puzzle' ? 'THE TABLE' : 'THE MANY-EYED';
         document.querySelectorAll('[data-companion]').forEach(b => { const id = w.party[Number(b.dataset.companion)], person = witnesses.find(p => p.id === id); b.disabled = !id; b.setAttribute('aria-pressed', String(!!id && w.left.includes(id))); b.setAttribute('aria-label', person ? person.name : 'No companion'); });
     }
+}
+if (window.parent === window) {
+    const download = document.createElement('button');
+    download.textContent = 'Export progress';
+    download.onclick = () => {
+        save();
+        puzzles.save();
+        const data = Object.fromEntries(['testament-cathedral-v2', 'testament-volume', 'testament-tables-v1'].map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null));
+        const link = document.createElement('a');
+        link.download = 'testament.json';
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+        link.click();
+        URL.revokeObjectURL(link.href);
+    };
+    menu.append(download);
+}
+if (watching) {
+    $('enter').textContent = 'WATCH THE NAVE';
+    $('controls').textContent = 'OBSERVING · ARROWS TO LOOK';
+    for (const key of ['home', 'new', 'touch'])
+        $(key).style.display = 'none';
 }
 requestAnimationFrame(frame);
 addEventListener('pagehide', () => { save(); puzzles.save(); });

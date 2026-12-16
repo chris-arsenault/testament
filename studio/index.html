@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testament · Cathedral studio</title><link rel="stylesheet" href="/studio.css">
+<script type="module" src="/studio.js"></script></head>
+<body><header><a href="/" class="brand">Testament</a><nav><a href="/watch">Observe</a><a href="/play">Play ↗</a></nav></header>
+<main>
+<section id="stage">
+ <iframe hidden title="The cathedral" sandbox="allow-scripts allow-pointer-lock"></iframe>
+ <div id="cover">
+  <small>THE LIVING CATHEDRAL</small><h1>The nave</h1>
+  <svg viewBox="-23 -21 46 42" role="img" aria-label="Nave floor plan with the current position of the wandering light">
+   <defs>
+    <radialGradient id="glow"><stop stop-color="#ffdc94" stop-opacity=".85"/><stop offset="1" stop-color="#e69734" stop-opacity="0"/></radialGradient>
+    <g id="column"><circle r="1"/><circle r=".65"/><path d="M-.4 0H.4M0-.4V.4"/></g>
+    <g id="aisle"><use href="#column" y="-10"/><use href="#column"/><use href="#column" y="10"/></g>
+    <pattern id="tiles" width="2" height="2" patternUnits="userSpaceOnUse"><path d="M0 0 1 1 2 0M0 2 1 1 2 2" stroke="#a89470" stroke-width=".04" opacity=".4"/></pattern>
+   </defs>
+   <g stroke="#bfaa80" stroke-width=".12" fill="none">
+    <path d="M-13-2V-18H-2M2-18H13V-2M13 2V18H-13V2" stroke-width=".35"/>
+    <path d="M-12.5-2V-17.5H-2M2-17.5H12.5V-2M12.5 2V17.5H-12.5V2"/>
+    <path d="M-2-18Q0-21 2-18M-13-2Q-16 0-13 2M13-2Q16 0 13 2"/>
+    <path d="M-7-10L7 0-7 10M7-10L-7 0 7 10M-7-10V10M7-10V10" opacity=".5"/>
+    <rect x="-5.5" y="-15" width="11" height="30" fill="url(#tiles)"/>
+    <use href="#aisle" x="-7"/><use href="#aisle" x="7"/>
+    <circle r="3.6"/><circle r="3.3"/><path d="M0-3.3 3.3 0 0 3.3-3.3 0Z"/>
+    <path d="M-20-17H-16M-18-19V-15M16-17H20M18-19V-15M-20 17H-16M-18 19V15M16 17H20M18 19V15"/>
+   </g>
+   <g id="lamp"><circle r="5" fill="url(#glow)"/><circle r=".45" fill="#fff4bf"/></g>
+  </svg>
+  <p id="event">Waiting for the world…</p>
+ </div>
+ <footer><span id="clock">Connecting</span><span id="build"></span></footer>
+</section>
+<section id="access" hidden><small>OPERATOR ACCESS</small><h2>Pair this browser</h2>
+<p>Run <code>pnpm pair</code> in Testament. The code lasts ten minutes.</p>
+<form id="pair"><input aria-label="Pairing code" autocomplete="off" required placeholder="One-time code"><button>Pair</button></form><p role="alert"></p></section>
+<section id="studio" hidden>
+<div class="row"><small>DEVELOPMENT</small><span id="health"></span></div>
+<h2 id="goal"></h2><p id="next"></p>
+<div class="row" id="actions"><button id="pause">Pause</button><button id="cancel">Cancel run</button><a href="/test">Playtest ↗</a></div>
+<dl><dt>Assignment</dt><dd id="role"></dd><dt>Elapsed</dt><dd id="elapsed"></dd><dt>Usage</dt><dd id="cost"></dd><dt>Last change</dt><dd id="change"></dd></dl>
+<form id="steer"><input placeholder="Direction for the team" aria-label="Direction" required maxlength="2000"><button>Steer</button><button value="assign">Assign</button></form>
+<p id="notice" role="status"></p>
+<h3>Conversations &amp; work</h3><div id="history"></div>
+</section>
+<section id="progress" hidden><label>Import progress <input id="import" type="file" accept=".json"></label><button id="export">Export progress</button><span id="result"></span></section>
+</main></body></html>

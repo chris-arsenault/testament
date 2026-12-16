@@ -12,14 +12,19 @@ import type {AttentionKind} from './attention.js';
 import {Relics} from './relics.js';
 import * as T from '../three.module.js';
 import {present,throneVisible,type World} from './world.js';
+import type {Shared} from './shared-world.js';
 export class Cathedral {
+ votive=new T.PointLight(0xffae52,10,9);
+
  followHeading=0;lastPlayer={x:0,z:12};catMotion:ActorMotion|null=null;
  figures:Record<string,any>={};residents:Record<string,any>={};centralEye:any;roomScenery!:RoomScenery;tableGroup:any;relicRoot:any;gardenRoots:any;gardenScar:any;
  effects:WitnessVisuals;columnMats:any[]=[];copies:any[]=[];pupils:any;burial:any;scar:any;table:any; relics:Relics; scene:any; camera:any; renderer:any; root:any; cat:any; angel:any; eyes:any; wings:any; water:any; bridge:any; screen:any; roots:any; ceiling:any; throne:any; low:any; companions:any[]=[];letter:any;light:any; rose:any;dust:any; clock=0;lastPlace='';materials:any[]=[];
  constructor(canvas:HTMLCanvasElement){
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));this.renderer.setSize(innerWidth,innerHeight);this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.15;
   this.scene=new T.Scene();this.scene.background=new T.Color('#171c22');this.scene.fog=new T.FogExp2('#171c22',.019);this.camera=new T.PerspectiveCamera(68,innerWidth/innerHeight,.08,160);this.camera.rotation.order='YXZ';
-  this.scene.add(new T.HemisphereLight(0xc8dfeb,0x171519,2.1));this.light=new T.DirectionalLight(0xffd8a0,3);this.light.position.set(-8,18,5);this.scene.add(this.light);const fill=new T.PointLight(0xa8d5df,35,30);fill.position.set(0,6,-8);this.scene.add(fill);
+  this.scene.add(new T.HemisphereLight(0xc8dfeb,0x171519,2.1));this.light=new T.DirectionalLight(0xffd8a0,3);this.light.position.set(-8,18,5);this.scene.add(this.light);
+  this.votive.add(new T.Mesh(new T.SphereGeometry(.075,12,8),new T.MeshBasicMaterial({color:0xffe1a3})));
+  this.scene.add(this.votive);const fill=new T.PointLight(0xa8d5df,35,30);fill.position.set(0,6,-8);this.scene.add(fill);
   this.root=new T.Group();this.scene.add(this.root);this.build();this.relicRoot=new T.Group();this.root.add(this.relicRoot);this.relics=new Relics(this.relicRoot);this.effects=new WitnessVisuals(this);for(const material of this.materials){material.bumpMap=this.relics.eden.bumpMap;material.bumpScale=.025;material.needsUpdate=true;}addEventListener('resize',()=>{this.renderer.setSize(innerWidth,innerHeight);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();});
  }
  mat(color:string,metalness=0,emissive?:string){return new T.MeshStandardMaterial({color,roughness:.77,metalness,emissive:emissive||'#000000',emissiveIntensity:.5});}
@@ -66,7 +71,13 @@ export class Cathedral {
   }return chosen;
  }
  actorObstacles(w:World,except?:any):Point[]{return [...Object.entries(this.residents).filter(([id])=>!w.party.includes(id as Witness)&&homes[id as Witness].place===w.place).map(([id])=>{const p=homes[id as Witness];return {x:p.x,y:floorHeight(w.place,p.x,p.z),z:p.z};}),...this.companions.filter(g=>g!==except&&g.visible&&g.userData.motion?.place===w.place).map(g=>({x:g.position.x,y:g.position.y,z:g.position.z}))];}
- draw(w:World,dt:number,reduced:boolean){
+ draw(w:World,dt:number,reduced:boolean,shared?:Shared){
+  this.votive.visible=!!shared&&w.place==='nave';
+  if(shared){
+   const {x,y,z}=shared.lamp;
+   this.votive.position.set(x,y+1.18,z);
+   this.light.intensity=2.4+.6*Math.cos(shared.step*Math.PI/360);
+  }
   this.relicRoot.visible=w.place==='nave';this.relics.update(w);this.clock+=dt;const t=this.clock;this.roomScenery.show(w,t,reduced);this.root.getObjectByName('bushes').visible=w.place==='garden';const tablePoint=rooms[w.place].table;this.tableGroup.position.set(tablePoint.x,floorHeight(w.place,tablePoint.x,tablePoint.z),tablePoint.z);
 
   const changedRoom=this.lastPlace!==w.place;const travel=Math.hypot(w.x-this.lastPlayer.x,w.z-this.lastPlayer.z);if(changedRoom)this.followHeading=w.yaw;else if(travel>.006)this.followHeading=turnToward(this.followHeading,Math.atan2(-(w.x-this.lastPlayer.x),-(w.z-this.lastPlayer.z)),Math.min(1,dt*8));this.lastPlayer={x:w.x,z:w.z};

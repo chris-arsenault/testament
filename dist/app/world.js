@@ -7,7 +7,8 @@ import { tickWitnesses, manifestation, redirectThreshold, witnessStride, witness
 import { places, rooms, homes, roomPoint, insideRoom, nearPortal } from './rooms.js';
 export { places };
 export const THRONE_SOLITUDE = 45;
-export const initial = () => ({ version: 2, tongue: 0, manifestations: {}, time: 0, place: 'nave', x: 0, y: 0, vy: 0, z: 12, yaw: 0, pitch: 0, party: ['thomas', 'peter', 'judas'], left: [], waiting: {}, waitSpots: {}, gazeId: '', gazeKind: 'none', gazeCue: false, gazeFired: false, gazeApplied: false, gazeLost: 0, underworld: 0, buried: false, angelCooldown: 0, angelInside: false, turns: 0, returns: 0, memory: 0, absence: 0, still: 0, attention: 0, angel: 0, reality: 0, catPhase: 0, catTimer: 0, passage: false, anchored: false, stable: false, bridge: false, ceiling: false, skin: false, roots: false, throne: true, letter: 0, seed: 1977, events: [], seen: [], cooldown: 0, distance: 0 });
+export const initialStructure = () => ({ bridge: false, passage: false, ceiling: false, roots: false, throne: true });
+export const initial = () => ({ version: 2, tongue: 0, manifestations: {}, time: 0, place: 'nave', x: 0, y: 0, vy: 0, z: 12, yaw: 0, pitch: 0, party: ['thomas', 'peter', 'judas'], left: [], waiting: {}, waitSpots: {}, gazeId: '', gazeKind: 'none', gazeCue: false, gazeFired: false, gazeApplied: false, gazeLost: 0, underworld: 0, buried: false, angelCooldown: 0, angelInside: false, turns: 0, returns: 0, memory: 0, absence: 0, still: 0, attention: 0, angel: 0, reality: 0, catPhase: 0, catTimer: 0, ...initialStructure(), anchored: false, stable: false, skin: false, letter: 0, seed: 1977, events: [], seen: [], cooldown: 0, distance: 0 });
 export function present(w, id) { return w.party.includes(id) && !w.left.includes(id); }
 export function emit(w, kind, text) { w.events.push({ kind, text }); if (w.events.length > 12)
     w.events.shift(); }

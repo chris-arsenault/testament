@@ -1,0 +1,28 @@
+:root{color-scheme:dark;background:#121716;color:#eee8d9;font:16px/1.5 system-ui;--gold:#e4be83;--line:#383e37}
+*{box-sizing:border-box}body,h1,h2,h3,dd,p{margin:0}
+header,nav,footer,form,.row,#progress{display:flex;align-items:center;gap:1rem}header,footer,.row{justify-content:space-between}
+header{height:4rem;padding:0 4vw;border-bottom:1px solid var(--line)}
+.brand{font:1.5rem Georgia,serif;color:#f5e8ca}
+nav a,a{color:var(--gold);text-decoration:none}a:hover{text-decoration:underline}
+main{display:grid;grid-template-columns:1.3fr 1fr;gap:4vw;margin:4vw}
+section{min-width:0}#stage{position:sticky;top:2rem;height:72vh;background:radial-gradient(ellipse at 50% 70%,#584734,#1d2728 50%,#131818);border:1px solid #4d5040}
+#cover{text-align:center;position:absolute;inset:6% 0 10%;display:flex;flex-direction:column;align-items:center}
+#cover svg{min-height:0;width:100%;flex:1}
+#cover h1{margin:.25rem 0 .5rem;font:normal clamp(2rem,5vh,4rem) Georgia,serif}
+#lamp{transition:transform .5s linear}
+footer{font-size:11px}
+#cover p{font:italic 1.1rem Georgia,serif;color:#e8cf9e}
+#build{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:63%}
+
+h1,h2,h3{font:normal 2rem/1.2 Georgia,serif;margin:1rem 0}h1{font-size:clamp(3rem,7vw,7rem)}h3{font-size:1.35rem}
+small,dt,footer,#health{font:12px/1.5 monospace;letter-spacing:.08em;color:var(--gold)}
+footer{position:absolute;bottom:0;padding:1rem;width:100%;flex-wrap:wrap}
+p,dt{color:#b8c1bb}p,form{margin:1rem 0}
+button,input{padding:.7rem 1rem;border-radius:.3rem;background:#252c29;color:inherit;font:inherit;border:1px solid #50584e}
+input{min-width:0;flex:1;background:#101411}button{cursor:pointer}button:hover,button:focus{border-color:var(--gold)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.65rem 1rem;align-items:baseline;padding:1.2rem 0;border-block:1px solid var(--line)}
+#history p{white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem 0;border-top:1px solid var(--line);margin:0;font-size:.92rem}
+[hidden]{display:none!important}iframe{width:100%;height:100%;border:0}
+.game main{margin:0;display:block}.game #stage{position:relative;top:0;height:calc(100dvh - 4rem);border:0}
+.game footer{pointer-events:none;top:0;bottom:auto;color:#d5cab1;font-size:11px}#progress{padding:1rem;flex-wrap:wrap}
+@media(max-width:850px){main{grid-template-columns:1fr}#stage{position:relative;top:0;height:40vh}form,.row{gap:.35rem}button{padding:.65rem}input{width:100%}}

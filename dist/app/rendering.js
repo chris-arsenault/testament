@@ -12,6 +12,7 @@ import { Relics } from './relics.js';
 import * as T from '../three.module.js';
 import { throneVisible } from './world.js';
 export class Cathedral {
+    votive = new T.PointLight(0xffae52, 10, 9);
     followHeading = 0;
     lastPlayer = { x: 0, z: 12 };
     catMotion = null;
@@ -70,6 +71,8 @@ export class Cathedral {
         this.light = new T.DirectionalLight(0xffd8a0, 3);
         this.light.position.set(-8, 18, 5);
         this.scene.add(this.light);
+        this.votive.add(new T.Mesh(new T.SphereGeometry(.075, 12, 8), new T.MeshBasicMaterial({ color: 0xffe1a3 })));
+        this.scene.add(this.votive);
         const fill = new T.PointLight(0xa8d5df, 35, 30);
         fill.position.set(0, 6, -8);
         this.scene.add(fill);
@@ -292,7 +295,13 @@ export class Cathedral {
         return chosen;
     }
     actorObstacles(w, except) { return [...Object.entries(this.residents).filter(([id]) => !w.party.includes(id) && homes[id].place === w.place).map(([id]) => { const p = homes[id]; return { x: p.x, y: floorHeight(w.place, p.x, p.z), z: p.z }; }), ...this.companions.filter(g => g !== except && g.visible && g.userData.motion?.place === w.place).map(g => ({ x: g.position.x, y: g.position.y, z: g.position.z }))]; }
-    draw(w, dt, reduced) {
+    draw(w, dt, reduced, shared) {
+        this.votive.visible = !!shared && w.place === 'nave';
+        if (shared) {
+            const { x, y, z } = shared.lamp;
+            this.votive.position.set(x, y + 1.18, z);
+            this.light.intensity = 2.4 + .6 * Math.cos(shared.step * Math.PI / 360);
+        }
         this.relicRoot.visible = w.place === 'nave';
         this.relics.update(w);
         this.clock += dt;

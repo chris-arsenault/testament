@@ -8,6 +8,8 @@ import {PuzzleUI} from './puzzle-ui.js';
 import {captureMouse,lookDelta,volumeMix,LookContact} from './look.js';
 import {Narrator,roomRecords} from './narrative.js';
 import {Cathedral} from './rendering.js';import {Sound} from './audio.js';import {initial,restore,tick,walk,separate,touchAngel,updateWaiting,returnToEntrance,type World} from './world.js';import {witnesses} from './content.js';
+import {connect,watching,shared,syncWorld,personalSave} from './connection.js';
+await connect();
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const canvas=$<HTMLCanvasElement>('world'),menu=$<HTMLDialogElement>('menu');let w:World=initial(),storage=true;
 try{w=restore(localStorage.getItem('testament-cathedral-v2'));}catch{storage=false;}
@@ -39,13 +41,13 @@ function clearGraphicsNotice(){for(const id of ['graphicsStatus','entryGraphicsS
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();graphicsLost=true;audio.visibility(true);if(puzzles.isOpen)puzzles.close(false);else if(encounters.isOpen)encounters.close(false);else if(started)pause();keys.clear();autoWalk=false;save();puzzles.save();for(const id of ['graphicsStatus','entryGraphicsStatus'])$(id).textContent='The graphics connection was interrupted. Waiting for the image to return.';for(const id of ['enter','resume','home','new'])$<HTMLButtonElement>(id).disabled=true;for(const id of ['graphicsReload','entryGraphicsReload'])$(id).classList.remove('hidden');});
 canvas.addEventListener('webglcontextrestored',()=>{graphicsLost=false;pacer.invalidate();last=performance.now();audio.visibility(document.hidden);for(const id of ['graphicsStatus','entryGraphicsStatus'])$(id).textContent='The image has returned.';for(const id of ['enter','resume','home','new'])$<HTMLButtonElement>(id).disabled=false;for(const id of ['graphicsReload','entryGraphicsReload'])$(id).classList.add('hidden');});
 for(const id of ['graphicsReload','entryGraphicsReload'])$(id).onclick=()=>{save();puzzles.save();location.reload();};
-function interact(point?:{x:number; y:number}){if(!active)return false;const target=renderer.interaction(w,point);if(!target)return false;if(target.kind==='witness'){audio.response('examine');encounters.open(target.id!);}else if(target.kind==='puzzle'){audio.response('examine');puzzles.open();}else{const answered=touchAngel(w);feedback.pulse(!answered);if(!answered)audio.response('refused');}return true;}
-function command(index:number){if(!active)return;const id=w.party[index];if(!id)return;const returning=w.left.includes(id),accepted=separate(w,index);feedback.command(witnesses.find(p=>p.id===id)!.name,!accepted?'refused':returning?'called':w.waitSpots[id]?.enthroned?'throne':'home');if(!accepted)audio.response('refused');save();}
+function interact(point?:{x:number; y:number}){if(watching||!active)return false;const target=renderer.interaction(w,point);if(!target)return false;if(target.kind==='witness'){audio.response('examine');encounters.open(target.id!);}else if(target.kind==='puzzle'){audio.response('examine');puzzles.open();}else{const answered=touchAngel(w);feedback.pulse(!answered);if(!answered)audio.response('refused');}return true;}
+function command(index:number){if(watching||!active)return;const id=w.party[index];if(!id)return;const returning=w.left.includes(id),accepted=separate(w,index);feedback.command(witnesses.find(p=>p.id===id)!.name,!accepted?'refused':returning?'called':w.waitSpots[id]?.enthroned?'throne':'home');if(!accepted)audio.response('refused');save();}
 $('puzzleUse').onclick=()=>interact();
 function enterRoom(){captions.clear();soundTime=0;lastLetterRead='';$('caption').textContent='';$('soundCaption').textContent='';const r=roomRecords[w.place];$('roomTitle').textContent=r.title;$('roomDetail').textContent=r.detail;$('roomRecord').textContent='LOCATION RECORD / '+r.record;$('roomKicker').textContent=w.place==='stair'?'TAKE '+String(w.turns+1).padStart(2,'0')+' / THE FIRST ASCENT':'FIELD RECORD / '+String(w.returns+1).padStart(2,'0')+' / ARRIVAL NOT CONFIRMED';roomTime=5.2;castTime=0;narrator.enter(w);}
 function detectArrival(){if(w.place===lastSpace&&w.turns===lastTurns)return;$('blink').classList.add('closed');setTimeout(()=>$('blink').classList.remove('closed'),60);lastSpace=w.place;lastTurns=w.turns;feedback.target(false);$('puzzleUse').classList.add('hidden');hoverTime=0;if(started)enterRoom();}
 function cast(role:string,name:string,detail:string){$('castRole').textContent=role;$('castName').textContent=name;$('castDetail').textContent=detail;castTime=7;}
-function save(){try{localStorage.setItem('testament-cathedral-v2',JSON.stringify({...w,events:[]}));}catch{storage=false;}$('storageNote').textContent=storage?'':'This browser cannot keep your place after closing.';}
+function save(){try{localStorage.setItem('testament-cathedral-v2',personalSave(w));}catch{storage=false;}$('storageNote').textContent=storage?'':'This browser cannot keep your place after closing.';}
 function language(){const t=menuTongue(w.tongue);$('menuHeading').textContent=t.heading;$('resume').textContent=t.resume;$('home').textContent=t.home;$('new').textContent=resetArmed?t.confirm:t.forget;document.getElementById('menuHeading')!.lang=['en','fr','pt'][w.tongue];}
 function pause(){if(menu.open||puzzles.isOpen||encounters.isOpen)return;suspend();language();menu.showModal();menu.tabIndex=-1;menu.focus();menu.scrollTop=0;save();}
 function resume(){if(graphicsLost)return;menu.close();resetArmed=false;continueWorld(true);}
@@ -62,16 +64,36 @@ canvas.onpointerup=e=>{contact.move(e.pointerId,e.clientX,e.clientY);const resul
 document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();if(!active)return;keys.add(b.dataset.key!);b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key!);});document.querySelectorAll<HTMLButtonElement>('[data-companion]').forEach(b=>b.onclick=()=>command(Number(b.dataset.companion)));
 let hoverTime=0;
 function frame(now:number){requestAnimationFrame(frame);if(document.hidden||graphicsLost){last=now;return;}const dt=Math.min(.05,(now-last)/1000);last=now;puzzles.update(dt);feedback.update(dt);if((puzzles.isOpen||encounters.isOpen)&&!document.hidden)updateWaiting(w,dt);
- if(active){let forward=(keys.has('KeyW')||autoWalk?1:0)-(keys.has('KeyS')?1:0),side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);const length=Math.hypot(forward,side)||1;forward/=length;side/=length;w.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.5;w.pitch=Math.max(-1.2,Math.min(1.2,w.pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*dt));walk(w,(-Math.sin(w.yaw)*forward+Math.cos(w.yaw)*side)*dt*3.5,(-Math.cos(w.yaw)*forward-Math.sin(w.yaw)*side)*dt*3.5);
- tick(w,dt,{moving:!!(forward||side),...renderer.target(w)});detectArrival();audio.update(w);
+ syncWorld(w);
+ if(active){let forward=(keys.has('KeyW')||autoWalk?1:0)-(keys.has('KeyS')?1:0),side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);const length=Math.hypot(forward,side)||1;forward/=length;side/=length;w.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.5;w.pitch=Math.max(-1.2,Math.min(1.2,w.pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*dt));if(!watching)walk(w,(-Math.sin(w.yaw)*forward+Math.cos(w.yaw)*side)*dt*3.5,(-Math.cos(w.yaw)*forward-Math.sin(w.yaw)*side)*dt*3.5);
+ if(!watching)tick(w,dt,{moving:!!(forward||side),...renderer.target(w)});detectArrival();audio.update(w);
  for(const e of w.events.splice(0)){audio.event(e);if(e.text){narrator.event(e);captions.offer(e.text);if(e.kind==='cat')cast('STARRING','EVE','AS HERSELF / BEFORE HERSELF');if(e.kind==='angel')cast('SPECIAL APPEARANCE','THE MANY-EYED','NO RECORD OF ARRIVAL');}const description=e.kind==='witness'&&e.witness?'['+witnessEffects[e.witness].sound+']':soundDescription(e);if(description){$('soundCaption').textContent=description;soundTime=3.5;}}
  $('caption').textContent=captions.update(dt);soundTime=Math.max(0,soundTime-dt);if(soundTime===0)$('soundCaption').textContent='';
  if(w.place==='crypt'&&Math.hypot(w.x+4,w.z+6)<2){const letter=String(w.letter);if(lastLetterRead!==letter){captions.offer(`To ${witnesses[w.letter].name}: I have kept your place at the table.`);lastLetterRead=letter;}}else lastLetterRead='';
  roomTime=Math.max(0,roomTime-dt);castTime=Math.max(0,castTime-dt);const verse=narrator.update(dt,true);$('narrator').classList.toggle('speaking',!!verse);$('narrator').setAttribute('aria-hidden',String(!verse));if(verse){$('verseText').textContent='“'+verse.text+'”';$('verseReference').textContent=verse.reference;}else{$('verseText').textContent='';$('verseReference').textContent='';}document.body.classList.toggle('cinematic',roomTime>0);$('roomCard').classList.toggle('visible',roomTime>0);$('roomCard').setAttribute('aria-hidden',String(roomTime<=0));$('castCard').classList.toggle('visible',castTime>0&&roomTime===0);$('castCard').setAttribute('aria-hidden',String(!(castTime>0&&roomTime===0)));
  saveTime+=dt;if(saveTime>4){save();saveTime=0;}
  }
- detectArrival();$('location').textContent=roomRecords[w.place].title;renderer.table.material.emissiveIntensity=puzzles.states[w.place].solved?.05:.6;if(pacer.draw(now,active,document.hidden,graphicsLost))renderer.draw(w,active?dt:0,reduced);
+ detectArrival();$('location').textContent=roomRecords[w.place].title;renderer.table.material.emissiveIntensity=puzzles.states[w.place].solved?.05:.6;if(pacer.draw(now,active,document.hidden,graphicsLost))renderer.draw(w,active?dt:0,reduced,shared);
  // Hit testing follows movement and the rendered camera, never the previous frame.
- hoverTime-=dt;if(hoverTime<=0){hoverTime=.1;const target=active?renderer.interaction(w):null;feedback.target(!!target);$('puzzleUse').classList.toggle('hidden',!target);if(target)$('puzzleUse').textContent=target.kind==='witness'?witnesses.find(p=>p.id===target.id)!.name:target.kind==='puzzle'?'THE TABLE':'THE MANY-EYED';document.querySelectorAll<HTMLButtonElement>('[data-companion]').forEach(b=>{const id=w.party[Number(b.dataset.companion)],person=witnesses.find(p=>p.id===id);b.disabled=!id;b.setAttribute('aria-pressed',String(!!id&&w.left.includes(id)));b.setAttribute('aria-label',person?person.name:'No companion');});}
+ hoverTime-=dt;if(hoverTime<=0){hoverTime=.1;const target=active&&!watching?renderer.interaction(w):null;feedback.target(!!target);$('puzzleUse').classList.toggle('hidden',!target);if(target)$('puzzleUse').textContent=target.kind==='witness'?witnesses.find(p=>p.id===target.id)!.name:target.kind==='puzzle'?'THE TABLE':'THE MANY-EYED';document.querySelectorAll<HTMLButtonElement>('[data-companion]').forEach(b=>{const id=w.party[Number(b.dataset.companion)],person=witnesses.find(p=>p.id===id);b.disabled=!id;b.setAttribute('aria-pressed',String(!!id&&w.left.includes(id)));b.setAttribute('aria-label',person?person.name:'No companion');});}
+}
+if(window.parent===window){
+ const download=document.createElement('button');
+ download.textContent='Export progress';
+ download.onclick=()=>{
+   save();puzzles.save();
+   const data=Object.fromEntries(['testament-cathedral-v2','testament-volume','testament-tables-v1'].map(k=>[k,localStorage.getItem(k)]).filter(([,v])=>v!==null));
+   const link=document.createElement('a');
+   link.download='testament.json';
+   link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+   link.click();
+   URL.revokeObjectURL(link.href);
+ };
+ menu.append(download);
+}
+if(watching){
+ $('enter').textContent='WATCH THE NAVE';
+ $('controls').textContent='OBSERVING · ARROWS TO LOOK';
+ for(const key of ['home','new','touch'])$(key).style.display='none';
 }
 requestAnimationFrame(frame);addEventListener('pagehide',()=>{save();puzzles.save();});
