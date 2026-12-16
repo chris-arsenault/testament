@@ -2,7 +2,19 @@ import {spawn,execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {readFileSync,readdirSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
-import {processStamp,stopGroup} from '../../sulion/scripts/tenant.mjs'
+
+// A process group makes cancellation cover shell and test descendants. The
+// start tick protects restart recovery against a recycled leader PID.
+export function processStamp(pid) {
+  try {return readFileSync('/proc/'+pid+'/stat','utf8').split(') ').at(-1).split(' ')[19]}
+  catch {return null}
+}
+export function stopGroup({pid,stamp}) {
+  if(!Number.isInteger(pid)||pid<2||!stamp) return
+  const current=processStamp(pid)
+  if(current && current!==stamp)return
+  try {process.kill(-pid,'SIGKILL')} catch(e){if(e.code!=='ESRCH')throw e}
+}
 
 export const checkLimit=600000, workerLimit=1800000
 export const chooseModel=(role,random=Math.random)=>random()<(role==='engine'?.2:.8)?'sonnet':'gpt-6-astra'

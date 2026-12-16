@@ -46,12 +46,11 @@ The existing Sites project is identified in `.openai/hosting.json`; its static d
 
 ## Local studio
 
-Use Node 24 and the adjacent Sulion checkout. After `pnpm install` and
+Use Node 24. After `pnpm install` and
 `pnpm build`, `pnpm studio` serves the studio on port 26007. On a Sulion
 node, `studio/install.sh <running-devenv-container>` starts a persistent
 listener in the installed development image with automatic restart.
-The listener checks its port by binding it before it starts the world or
-supervisor. Use one listener per state directory.
+The listener checks its port by binding it before it starts the world. Use one listener per state directory.
 
 Open the node's LAN address on port 26007. Run `pnpm pair` in this checkout
 and enter the one-time code in the operator browser. A new pairing replaces
@@ -71,22 +70,8 @@ The importer also accepts a raw version 2 cathedral JSON save.
 
 - `~/.local/state/testament` holds SQLite world state, local releases, queued
   and parked assignments, operator state and same-branch working copies.
-  Keep it private. The supervisor writes status separately from the world.
-- Pause stops new assignments. Cancel stops the running process group.
-  Steer records direction for the next invocation. Assign queues a task.
-  A task starting with “Dream” can finish with an observation alone.
-- The supervisor draws a provider per invocation. Engine has a 20% Claude
-  probability and Play Tester has 80%. The other draw uses Codex Astra.
-  Checks have ten minutes and workers have thirty. Three attempts exhaust
-  the assignment. Repeated unchanged checks reuse their result, then stop.
-  Failed copies stay under `work/`. The release pointer changes only after
-  compatibility, build, tests, browser smoke and independent playtesting.
-- Register the studio with `pnpm enroll` from a Sulion terminal **only after**
-  migration 0114 and the tenant-aware Sulion services have been installed
-  and verified. Registration starts dispatch of the queued assignment.
-  Claude and Codex use their signed-in subscriptions. Sulion registers the
-  run, binds native session IDs, scopes database reads and carries mail.
-  Testament controls scheduling, progress and release selection.
+  Keep it private. The viewer displays the last saved development status.
+  It does not start agents or modify the existing queue.
 - `pnpm verify:studio` exercises a disposable local studio, checks, recovery
   and two browser observers. `pnpm smoke` walks and pauses in the running
   playtest build. Both use Playwright Chromium and require no model runs.

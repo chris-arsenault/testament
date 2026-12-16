@@ -32,8 +32,8 @@ test('pairing, two observers, opaque game sandbox and shared restart', {timeout:
  await page.click('#pair button')
  await page.waitForSelector('#studio')
  assert.equal((await context.request.post(url+'/pair',{data:{code}})).status(),403)
- await page.click('#pause')
- await page.waitForFunction(()=>document.querySelector('#health').textContent==='PAUSED')
+ assert.equal(await page.textContent('#health'),'VIEW ONLY')
+ assert.equal(await page.locator('#pause, #steer, #cancel').count(),0)
  const observers=await Promise.all([context.newPage(),context.newPage()])
  for(const o of observers){
    await o.goto(url+'/watch')

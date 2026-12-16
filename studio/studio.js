@@ -57,32 +57,19 @@ if(mode){
    try{localStorage.operator=(await post('pair',{code:e.target[0].value.trim()})).token;location.reload()}
    catch{$('access').querySelector('[role=alert]').textContent='Code invalid or expired.'}
  }
- const act=async(action,text)=>{
-   try{await post('control',{action,text});$('notice').textContent='Sent to the studio.'}
-   catch(e){$('notice').textContent=e.message}
- }
- $('steer').onsubmit=e=>{e.preventDefault();act(e.submitter.value||'steer',e.target[0].value);e.target.reset()}
- $('cancel').onclick=()=>act('cancel')
  async function refresh(){
   try{
    const s=await post('status')
    $('access').hidden=true
    $('studio').hidden=false
-   $('health').textContent=s.stale?'SUPERVISOR STALE':s.paused?'PAUSED':s.health
-   $('goal').textContent=s.current?.text||s.goal
-   $('next').textContent=s.next
-   $('role').textContent=s.current?.model?s.current.role+' · '+s.current.model:'Idle'
-   $('elapsed').textContent=(s.current?.started?Math.floor((Date.now()-s.current.started)/1000)+'s':'—')+' / 30 min · checks 10 min'
-   $('cost').textContent=s.cost||'Subscription · usage not reported'
+   $('goal').textContent=s.goal||'Studio history'
    $('change').textContent=s.release.summary+' · '+new Date(s.release.time).toLocaleString()
-   $('pause').textContent=s.paused?'Resume':'Pause'
-   $('pause').onclick=()=>act(s.paused?'resume':'pause')
    $('history').replaceChildren(...[...(s.log||[])].reverse().map(entry=>{
      const p=document.createElement('p')
      p.textContent=new Date(entry.time).toLocaleTimeString()+'   '+entry.text
      return p
    }))
-  }catch(e){$('health').textContent='OFFLINE';$('access').hidden=false;$('studio').hidden=true}
+  }catch(e){$('access').hidden=false;$('studio').hidden=true}
  }
  refresh()
  setInterval(refresh,2500)

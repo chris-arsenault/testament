@@ -7,20 +7,17 @@ import {repo,home,port,file,store,read} from './paths.mjs'
 import {physicalKeys} from '../dist/app/shared-world.js'
 
 const streams=new Set()
-let world,state,supervisor,stopping=false
+let world,state,stopping=false
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg','.woff2':'font/woff2','.svg':'image/svg+xml'}
-function supervise(name){
-  const child=fork(new URL(name+'.mjs',import.meta.url),[home],{cwd:repo})
-  if(name==='world'){
-    world=child
-    child.on('message',update=>{
-      state=update.state
-      for(const res of streams)res.write('data: '+JSON.stringify(update)+'\n\n')
-    })
-  }else supervisor=child
-  child.on('exit',()=>{
-    if(name==='world')state=null
-    if(!stopping)setTimeout(()=>supervise(name),3000)
+function startWorld(){
+  world=fork(new URL('world.mjs',import.meta.url),[home],{cwd:repo})
+  world.on('message',update=>{
+    state=update.state
+    for(const res of streams)res.write('data: '+JSON.stringify(update)+'\n\n')
+  })
+  world.on('exit',()=>{
+    state=null
+    if(!stopping)setTimeout(startWorld,3000)
   })
 }
 function initialRelease(){
@@ -82,32 +79,25 @@ const server=http.createServer(async(req,res)=>{
     const owner=read('operator.json')
     if(!owner||req.headers.authorization!=='Bearer '+owner)return send(401,{})
     if(path==='/physical'){
-      if(!world.connected||!state)return send(503,{})
+      if(!world?.connected||!state)return send(503,{})
       if(!physicalKeys.every(k=>typeof input[k]==='boolean'))return send(400,{})
       world.send(Object.fromEntries(physicalKeys.map(k=>[k,input[k]])))
       return send(200,{})
     }
     if(path==='/status'){
       const status=read('status.json',{})
-      return send(200,{...status,stale:!status.heartbeat||Date.now()-status.heartbeat>15000,world:!!state,release:read('release.json')})
-    }
-    if(path==='/control'&&['pause','resume','cancel','steer','assign'].includes(input.action)){
-      if(!supervisor.connected)return send(503,{})
-      supervisor.send({action:input.action,text:String(input.text||'').trim().slice(0,2000)})
-      return send(202,{})
+      return send(200,{goal:status.goal,log:status.log,release:read('release.json')})
     }
     send(404,{})
   }catch(e){send(e.code==='ENOENT'?404:400,{})}
 })
 server.listen(port,'0.0.0.0',()=>{
   initialRelease()
-  supervise('world')
-  supervise('supervisor')
+  startWorld()
   console.log('Testament LAN port',server.address().port)
 })
 function stop(){
   stopping=true
-  supervisor?.kill()
   world?.kill()
   server.close()
   server.closeAllConnections()

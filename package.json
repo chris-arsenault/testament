@@ -9,7 +9,6 @@
     "inspect": "node scripts/inspect.mjs",
     "studio": "node studio/server.mjs",
     "pair": "node studio/pair.mjs",
-    "enroll": "node studio/enroll.mjs",
     "verify:studio": "node --test studio/*.test.mjs",
     "smoke": "node studio/smoke.mjs"
   },
