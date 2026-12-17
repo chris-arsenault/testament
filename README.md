@@ -68,10 +68,30 @@ The importer also accepts a raw version 2 cathedral JSON save.
 
 ### Operations
 
-- `~/.local/state/testament` holds SQLite world state, local releases, queued
-  and parked assignments, operator state and same-branch working copies.
-  Keep it private. The viewer displays the last saved development status.
-  It does not start agents or modify the existing queue.
+- `~/.local/state/testament` holds SQLite world state, local releases and
+  operator state. Keep it private.
 - `pnpm verify:studio` exercises a disposable local studio, checks, recovery
   and two browser observers. `pnpm smoke` walks and pauses in the running
   playtest build. Both use Playwright Chromium and require no model runs.
+
+### Agent scheduling
+
+The studio server polls `sulion project --tenant testament list testament`
+every 15 seconds. It needs the Sulion CLI and local socket. In a Testament
+session, `sulion plan phase assign 1 engine` makes phase 1 of the attached
+plan eligible. The studio sends the phase, role, provider and instructions
+as JSON on stdin to `sulion project --tenant testament launch testament`.
+Sulion attaches the plan and marks the phase in progress before the agent runs.
+
+The server rereads [role weights](studio/roles.json) on each scheduling pass.
+It draws a role with pending work, then draws Claude or Codex using that
+role's Claude probability. Up to two roles share the main checkout. Only
+one can be a writer. Review and play testing receive read-only instructions.
+Explicit assignments can run without a skill. Recurring check-ins require
+`studio/roles/<role>/SKILL.md`, so PM check-ins begin when its skill exists.
+
+While running, the studio requests an interrupt after 30 minutes or three
+identical recognized build or test commands without an observed edit in
+between. Workers report completion or blockage through `sulion plan phase set`.
+An exit alone leaves unfinished work in progress. Assign the phase again
+after the worker exits to retry it.

@@ -1,4 +1,5 @@
 import http from 'node:http'
+import {startOrchestration} from './orchestration.mjs'
 import {fork} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {realpathSync,readFileSync,cpSync,mkdirSync,rmSync} from 'node:fs'
@@ -7,7 +8,7 @@ import {repo,home,port,file,store,read} from './paths.mjs'
 import {physicalKeys} from '../dist/app/shared-world.js'
 
 const streams=new Set()
-let world,state,stopping=false
+let world,state,stopScheduling,stopping=false
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg','.woff2':'font/woff2','.svg':'image/svg+xml'}
 function startWorld(){
   world=fork(new URL('world.mjs',import.meta.url),[home],{cwd:repo})
@@ -94,10 +95,12 @@ const server=http.createServer(async(req,res)=>{
 server.listen(port,'0.0.0.0',()=>{
   initialRelease()
   startWorld()
+  stopScheduling=startOrchestration()
   console.log('Testament LAN port',server.address().port)
 })
 function stop(){
   stopping=true
+  stopScheduling?.()
   world?.kill()
   server.close()
   server.closeAllConnections()

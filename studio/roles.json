@@ -1,0 +1,10 @@
+{
+  "pm":          {"weight": 12, "claude": 0.55, "everyMinutes": 30},
+  "designer":    {"weight": 16, "claude": 0.75},
+  "engine":      {"weight": 23, "claude": 0.20},
+  "content":     {"weight": 13, "claude": 0.65},
+  "review":      {"weight":  8, "claude": 0.45, "readOnly": true},
+  "play-tester": {"weight": 15, "claude": 0.80, "readOnly": true},
+  "compactor":   {"weight":  6, "claude": 0.10},
+  "deleter":     {"weight":  4, "claude": 0.50}
+}

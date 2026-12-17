@@ -10,10 +10,13 @@ import {randomUUID} from 'node:crypto'
 
 test('pairing, two observers, opaque game sandbox and shared restart', {timeout:60000}, async t=>{
  const dir=mkdtempSync(join(tmpdir(),'testament-ui-'))
+ writeFileSync(join(dir,'sulion'),`#!/bin/sh
+echo '{"sessions":[],"assignments":[]}'
+`,{mode:0o700})
  const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
  let server,url
  async function start(){
-   server=fork('studio/server.mjs',{env:{...process.env,TESTAMENT_STATE:dir,PORT:'0'},silent:true})
+   server=fork('studio/server.mjs',{env:{...process.env,TESTAMENT_STATE:dir,PORT:'0',PATH:dir},silent:true})
    server.stderr.pipe(process.stderr)
    const [line]=await once(server.stdout,'data')
    url='http://127.0.0.1:'+Number(line.toString().trim().split(' ').at(-1))
