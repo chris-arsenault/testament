@@ -6,7 +6,7 @@ const prefix=mode==='test'?'trial:':'player:'
 function saved(){return Object.fromEntries(keys.flatMap(k=>localStorage[prefix+k]?[[k,localStorage[prefix+k]]]:[]))}
 async function post(url,data={}){
  const response=await fetch('/'+url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.operator},body:JSON.stringify(data)})
- if(!response.ok)throw Error(response.status===401?'Pair this browser again.':'Request failed ('+response.status+')')
+ if(!response.ok)throw Object.assign(Error(response.status===401?'Pair this browser again.':'Request failed ('+response.status+')'),{status:response.status})
  return response.json()
 }
 const release=await fetch('/release').then(r=>r.json())
@@ -57,22 +57,48 @@ if(mode){
    try{localStorage.operator=(await post('pair',{code:e.target[0].value.trim()})).token;location.reload()}
    catch{$('access').querySelector('[role=alert]').textContent='Code invalid or expired.'}
  }
- async function refresh(){
+ let timer,request=0
+ $('agents').onclick=()=>refresh($('agents').dataset.action)
+ async function refresh(action){
+  clearTimeout(timer)
+  const current=++request
+  if(action){
+    $('agents').disabled=true
+    $('control-error').textContent=''
+  }
   try{
-   const s=await post('status')
+   const s=action?await post('agents',{action}):await post('status')
+   if(current!==request)return
    $('access').hidden=true
    $('studio').hidden=false
-   $('goal').textContent=s.goal||'Studio history'
-   $('change').textContent=s.release.summary+' · '+new Date(s.release.time).toLocaleString()
-   $('history').replaceChildren(...[...(s.log||[])].reverse().map(entry=>{
-     const p=document.createElement('p')
-     p.textContent=new Date(entry.time).toLocaleTimeString()+'   '+entry.text
-     return p
-   }))
-  }catch(e){$('access').hidden=false;$('studio').hidden=true}
+   if(s.team){
+     const {show}=await import('/team.js')
+     if(current!==request)return
+     $('sections').hidden=false
+     $('control-error').textContent=''
+     show(s.team)
+   }else{
+     $('health').textContent='Saved activity'
+     $('sections').hidden=true
+     $('history').textContent=[s.goal,...(s.log||[]).map(m=>m.text)].join('\n')||'No recorded activity.'
+   }
+  }catch(e){
+   if(current!==request)return
+   if(e.status===401){
+     $('access').hidden=false
+     $('studio').hidden=true
+     $('history').replaceChildren()
+   }else if(action){
+     $('control-error').textContent=e.status===409?'Team state changed. Refreshing…':'Could not confirm the change. Checking team status…'
+   }else{
+     $('studio').hidden=false
+     $('health').textContent='Disconnected'
+     $('health').className='warning'
+   }
+  }
+  timer=setTimeout(refresh,action?500:5000)
  }
  refresh()
- setInterval(refresh,2500)
 }
 const stream=new EventSource('/world')
 stream.onerror=()=>$('clock').textContent='World disconnected'

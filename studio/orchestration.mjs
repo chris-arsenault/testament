@@ -8,6 +8,8 @@ import {workerLimit} from './checks.mjs'
 const directory=fileURLToPath(new URL('.',import.meta.url))
 const exec=promisify(execFile)
 const repo='testament'
+export const slot=rule=>rule?.readOnly?'tester':rule?.slot==='design'?'design':'writer'
+const priority=phase=>Number(/^\[P([123])\]/i.exec(phase?.title)?.[1]??2)
 
 // Only the controller starts harnesses. Instructions and assignments travel on stdin.
 export async function project(command,target,input){
@@ -25,37 +27,70 @@ function skill(root,role){
   catch(error){if(error.code==='ENOENT')return '';throw error}
 }
 
+function roster(root){
+  const roles=JSON.parse(readFileSync(join(root,'roles.json'),'utf8'))
+  if(roles['art-direction'])roles['art-direction'].claude=0
+  return roles
+}
+
 function pick(roles,random){
   let draw=random()*roles.reduce((n,[,r])=>n+r.weight,0)
   return roles.find(([,r])=>(draw-=r.weight)<0)
 }
 
-export function select({assignments,sessions},root=directory,now=Date.now(),random=Math.random){
-  const roles=JSON.parse(readFileSync(join(root,'roles.json'),'utf8'))
+// Reconstruct the current round from Sulion (newest first). A role with
+// several ready tickets still gets one turn before the others go again.
+function rotate(choices,sessions,random){
+  const eligible=new Set(choices.map(([name])=>name))
+  const served=new Set()
+  for(const s of sessions.toReversed()){
+    if(!eligible.has(s.role))continue
+    served.add(s.role)
+    if(served.size===eligible.size)served.clear()
+  }
+  const remaining=choices.filter(([name])=>!served.has(name))
+  const best=Math.min(...remaining.map(([, ,phase])=>priority(phase)))
+  return pick(remaining.filter(([, ,phase])=>priority(phase)===best),random)
+}
+
+export function select(state,root=directory,now=Date.now(),random=Math.random){
+  const {assignments,sessions,roles=roster(root)}=state
   const live=sessions.filter(s=>s.state==='live')
-  if(live.length>=2)return
-  const writing=live.some(s=>!roles[s.role]?.readOnly)
-  const ready=Object.entries(roles).filter(([name,r])=>
-    !live.some(s=>s.role===name) && (!writing||r.readOnly))
+  if(live.length>=3)return
+  const occupied=new Set(live.map(s=>slot(roles[s.role])))
   const pending=assignments.filter(a=>a.status==='pending'&&!live.some(s=>s.phase_id===a.phase_id))
-  // A scheduled check-in needs a skill to supply its purpose. An explicit
-  // phase can stand alone. Weight roles once regardless of their backlog.
-  const due=ready.find(([name,r])=>r.everyMinutes>0 &&
-    !sessions.some(s=>s.role===name && now-Date.parse(s.started_at)<r.everyMinutes*60000) &&
-    skill(root,name))
-  const selected=due??pick(ready.filter(([name,r])=>r.weight>0&&pending.some(a=>a.role===name)),random)
-  if(!selected)return
-  const [role,r]=selected
-  const phase=pending.find(a=>a.role===role)
+    .sort((a,b)=>priority(a)-priority(b))
+  const ready=[]
+  for(const [name,r] of Object.entries(roles)){
+    if(occupied.has(slot(r))||!(r.weight>0))continue
+    const phase=pending.find(a=>a.role===name)
+    const due=r.everyMinutes>0&&
+      !sessions.some(s=>s.role===name&&now-Date.parse(s.started_at)<r.everyMinutes*60000)&&skill(root,name)
+    if(due&&name==='pm')return assignment(root,name,r,phase,random)
+    if(phase||due)ready.push([name,r,phase])
+  }
+  if(!ready.length)return
+  // Fill one free slot per poll. Give a slot with tickets precedence over
+  // an independent visit, then choose among the roles sharing that slot.
+  const next=slot((ready.find(([, ,phase])=>phase)??ready[0])[1])
+  const [role,r,phase]=rotate(ready.filter(([,rule])=>slot(rule)===next),sessions,random)
+  return assignment(root,role,r,phase,random)
+}
+
+function assignment(root,role,r,phase,random){
+  const blind=role==='play-tester'
   const instructions=[
+    readFileSync(new URL('./BRIEF.md',import.meta.url),'utf8'),
     skill(root,role),
     r.readOnly?'Observe only. Leave the shared checkout unchanged.':'',
-    'Read your handoffs with sulion message inbox.',
-    phase?'Use sulion plan current. Report the outcome with sulion plan phase set '+phase.phase_id+' completed or blocked and --note.':''
+    slot(r)==='design'?'Design slot. A writer can edit the game concurrently. Work in your own local directory under ~/.local/share/testament/design/'+role+'/ for prototypes, assets and experiments. Leave the shared checkout and dist untouched. Hand off adoption directly to a writer through a ready Sulion phase with the local path.':'',
+    blind?'Read sulion message inbox and sulion plan current after first impressions.':
+      'Read your handoffs with sulion message inbox.'+(phase?' Read sulion plan current.':''),
+    phase?'Finish with sulion plan phase set '+phase.phase_id+' completed --note "result" or use blocked with a reason.':''
   ].filter(Boolean).join('\n')
   const assignment=phase
-    ? [phase.plan,phase.title,phase.description,phase.status_note].filter(Boolean).join('\n')
-    : 'Scheduled check-in. Use sulion plan list to review current work and sulion plan phase assign to delegate.'
+    ? [!blind&&phase.plan,phase.title,phase.description,!blind&&phase.status_note].filter(Boolean).join('\n')
+    : 'Scheduled check-in. Follow your role skill and the founding brief.'
   return {role,agent:random()<r.claude?'claude':'codex',instructions,assignment,
     ...(phase?{phase_id:phase.phase_id}:{})}
 }
@@ -75,36 +110,128 @@ export function looping(operations){
   return false
 }
 
-async function supervise(call,session,now){
-  const expired=now-Date.parse(session.started_at)>=workerLimit
-  if(!expired){
+async function supervise(call,session,now,observeOnly=false){
+  const limit=session.role==='play-tester'?2*workerLimit:workerLimit
+  const expired=now-Date.parse(session.started_at)>=limit
+  if(observeOnly||!expired){
     const status=await call('status',session.id)
-    if(status.state!=='live'||!looping(status.operations))return false
+    session.activity=status.activity?.summary||status.activity?.state
+    session.operation=status.operations?.[0]?.name
+    if(observeOnly||status.state!=='live'||!looping(status.operations))return false
   }
   await call('interrupt',session.id)
-  console.warn('Requested interrupt',session.id,expired?'worker deadline':'repeating checks')
+  session.interrupt=expired?'worker deadline':'repeating checks'
+  console.warn('Requested interrupt',session.id,session.interrupt)
   return true
 }
 
-export async function tick(call=project,root=directory,now=Date.now(),random=Math.random){
-  const state=await call('list',repo)
-  const live=state.sessions.filter(s=>s.state==='live')
-  const interrupted=await Promise.all(live.map(s=>supervise(call,s,now)))
-  if(interrupted.some(Boolean))return
-  const task=select(state,root,now,random)
-  if(task){
-    const {id}=await call('launch',repo,task)
-    console.log('Dispatched',task.role,task.agent,task.phase_id??'scheduled',id)
+function live(view){
+  return view.sessions.filter(s=>s.state==='live')
+}
+
+async function interrupt(call,session){
+  session.interrupt='operator pause'
+  session.pauseSentAt=Date.now()
+  try{await call('interrupt',session.id)}
+  catch(error){
+    delete session.interrupt
+    delete session.pauseSentAt
+    console.error('Could not interrupt',session.id,error.message)
   }
 }
 
-export function startOrchestration(){
-  let timer,stopped=false
+function nextTask(view,root,now,random){
+  if(view.mode==='reviewing'){
+    if(live(view).length)return
+    if(!view.reviewId){
+      const task=assignment(root,'pm',view.roles.pm,null,random)
+      task.assignment='Resuming after an operator pause. Before dispatch restarts, use sulion project list testament, sulion plan list and role messages to inspect interrupted sessions, unfinished phases and partial checkout edits. Reassign ready work, block anything unsafe to retry with a reason, and report your decisions to the affected roles.'
+      return task
+    }
+    const pm=view.sessions.find(s=>s.id===view.reviewId)
+    if(pm?.exit_code!==0){
+      view.mode='paused'
+      view.problem='PM review did not finish. Resume to retry.'
+      return
+    }
+    view.mode='running'
+  }
+  if(view.mode==='running')return select(view,root,now,random)
+}
+
+export async function tick(view,call=project,root=directory,now=Date.now(),random=Math.random){
+  const {sessions,assignments}=await call('list',repo)
+  const previous=view.sessions||[]
+  Object.assign(view,{sessions,assignments,updated:Date.now(),problem:null})
+  const active=live(view)
+  if(view.mode==='paused'&&active.length)view.mode='pausing'
+  if(view.mode==='pausing'){
+    // Catch workers that appeared after Pause, including a lost launch response.
+    if(!active.length)view.mode='paused'
+    await Promise.all(active.map(s=>{
+      const prior=previous.find(p=>p.id===s.id)
+      if(!prior?.pauseSentAt||Date.now()-prior.pauseSentAt>10000)return interrupt(call,s)
+      s.interrupt=prior.interrupt
+      s.pauseSentAt=prior.pauseSentAt
+    }))
+    if(active.some(s=>!s.interrupt))view.problem='Interrupt failed. Retrying…'
+    return
+  }
+  view.roles=roster(root)
+  if(view.mode==='stopped'&&!active.length&&(sessions.length||assignments.length))view.mode='paused'
+  if(view.mode==='paused')return
+  const interrupted=await Promise.all(active.map(s=>supervise(call,s,now,view.mode==='stopped')))
+  // Check mode after the asynchronous reads in case Pause arrived during a poll.
+  if(interrupted.some(Boolean))return
+  const task=nextTask(view,root,now,random)
+  if(!task)return
+  view.launching=task.role
+  try{
+    const {id}=await call('launch',repo,task)
+    const session={id,role:task.role,agent:task.agent,phase_id:task.phase_id,state:'live',started_at:new Date().toISOString()}
+    view.sessions=[session,...sessions]
+    if(view.mode==='reviewing')view.reviewId=id
+    if(view.mode==='pausing')await interrupt(call,session)
+    console.log('Dispatched',task.role,task.agent,task.phase_id??'scheduled',id)
+  }catch(error){
+    if(view.mode==='reviewing')view.mode='pausing'
+    throw error
+  }finally{delete view.launching}
+}
+
+export function startOrchestration(call=project){
+  const view={mode:'stopped',sessions:[],assignments:[],messages:[]}
+  let timer,busy=false,stopped=false
   async function run(){
-    try{await tick()}
-    catch(error){console.error('Studio scheduling failed',error.message)}
-    if(!stopped)timer=setTimeout(run,15000)
+    if(stopped||busy)return
+    clearTimeout(timer)
+    busy=true
+    call('messages',repo).then(messages=>{
+      view.messages=messages
+      view.messagesUnavailable=false
+    }).catch(()=>{view.messagesUnavailable=true})
+    try{
+      await tick(view,call)
+    }catch(error){
+      view.problem='Scheduling failed'
+      console.error('Studio scheduling failed',error.message)
+    }
+    busy=false
+    if(!stopped)timer=setTimeout(run,view.mode==='pausing'?1500:15000)
+  }
+  function control(action){
+    if(stopped)return false
+    if(action==='pause'&&(['running','reviewing'].includes(view.mode)||(view.mode==='stopped'&&live(view).length))){
+      view.mode='pausing'
+      for(const session of live(view))void interrupt(call,session)
+    }else if(action==='start'&&view.mode==='stopped'&&view.updated&&!live(view).length)view.mode='running'
+    else if(action==='resume'&&view.mode==='paused'){
+      delete view.reviewId
+      view.mode='reviewing'
+    }else return false
+    void run()
+    return true
   }
   void run()
-  return ()=>{stopped=true;clearTimeout(timer)}
+  return {view,control,stop(){stopped=true;view.mode='stopped';clearTimeout(timer)}}
 }

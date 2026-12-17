@@ -8,7 +8,7 @@ import {repo,home,port,file,store,read} from './paths.mjs'
 import {physicalKeys} from '../dist/app/shared-world.js'
 
 const streams=new Set()
-let world,state,stopScheduling,stopping=false
+let world,state,orchestration,stopping=false
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg','.woff2':'font/woff2','.svg':'image/svg+xml'}
 function startWorld(){
   world=fork(new URL('world.mjs',import.meta.url),[home],{cwd:repo})
@@ -51,7 +51,7 @@ const server=http.createServer(async(req,res)=>{
       return serve(res,file('builds/'+match[1]),decodeURIComponent(match[2]),true)
     }
     res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
-    if(['/','/play','/watch','/test','/studio.js','/studio.css'].includes(path)){
+    if(['/','/play','/watch','/test','/studio.js','/studio.css','/team.js'].includes(path)){
       return serve(res,join(repo,'studio'),path.includes('.')?path.slice(1):'index.html')
     }
     if(path==='/world'&&req.method==='GET'){
@@ -85,22 +85,23 @@ const server=http.createServer(async(req,res)=>{
       world.send(Object.fromEntries(physicalKeys.map(k=>[k,input[k]])))
       return send(200,{})
     }
-    if(path==='/status'){
-      const status=read('status.json',{})
-      return send(200,{goal:status.goal,log:status.log,release:read('release.json')})
+    if(path==='/agents'){
+      if(!orchestration.control(input.action))return send(409,{})
+      return send(200,{team:orchestration.view})
     }
+    if(path==='/status')return send(200,{team:orchestration.view,release:read('release.json')})
     send(404,{})
   }catch(e){send(e.code==='ENOENT'?404:400,{})}
 })
 server.listen(port,'0.0.0.0',()=>{
   initialRelease()
   startWorld()
-  stopScheduling=startOrchestration()
+  orchestration=startOrchestration()
   console.log('Testament LAN port',server.address().port)
 })
 function stop(){
   stopping=true
-  stopScheduling?.()
+  orchestration?.stop()
   world?.kill()
   server.close()
   server.closeAllConnections()
